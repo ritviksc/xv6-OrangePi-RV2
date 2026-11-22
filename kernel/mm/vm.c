@@ -1,21 +1,20 @@
-#include "param.h"
-#include "types.h"
-#include "memlayout.h"
-#include "elf.h"
-#include "riscv.h"
-#include "defs.h"
-#include "spinlock.h"
-#include "proc.h"
-#include "fs.h"
+#include <string.h>
+#include <xv6/param.h>
+#include <xv6/types.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <xv6/elf.h>
+#include <arch/riscv/riscv.h>
+#include <mm/mm.h>
+#include <mm/kalloc.h>
+#include <mm/vm.h>
+#include <locks/spinlock.h>
+#include <proc/proc.h>
+#include <fs/fs.h>
+#include <drivers/tty/printk.h>
+#include <drivers/uart/uart.h>
+#include <drivers/plic/plic.h>
 
-/*
- * the kernel's page table.
- */
 pagetable_t kernel_pagetable;
-
-extern char etext[]; // kernel.ld sets this to end of kernel code.
-
-extern char trampoline[]; // trampoline.S
 
 // Make a direct-map page table for the kernel.
 pagetable_t
@@ -24,16 +23,15 @@ kvmmake(void)
   pagetable_t kpgtbl;
 
   kpgtbl = (pagetable_t)kalloc();
-  memset(kpgtbl, 0, PGSIZE);
+  if (kpgtbl == NULL)
+    panic("failed to build kernel page table.");
 
-  // uart registers
+  memset(kpgtbl, 0, PGSIZE); // initally mark every entry as invalid
+
+  // UART
   kvmmap(kpgtbl, UART0, UART0, PGSIZE, PTE_R | PTE_W);
-
-  // virtio mmio disk interface
-  kvmmap(kpgtbl, VIRTIO0, VIRTIO0, PGSIZE, PTE_R | PTE_W);
-
   // PLIC
-  kvmmap(kpgtbl, PLIC, PLIC, 0x4000000, PTE_R | PTE_W);
+  kvmmap(kpgtbl, PLIC_BASE, PLIC_BASE, 0x04000000UL, PTE_R | PTE_W);
 
   // map kernel text executable and read-only.
   kvmmap(kpgtbl, KERNBASE, KERNBASE, (uint64)etext - KERNBASE, PTE_R | PTE_X);
@@ -44,17 +42,19 @@ kvmmake(void)
 
   // map the trampoline for trap entry/exit to
   // the highest virtual address in the kernel.
-  kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
+  // kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 
   // allocate and map a kernel stack for each process.
-  proc_mapstacks(kpgtbl);
+  // proc_mapstacks(kpgtbl);
 
   return kpgtbl;
 }
 
-// add a mapping to the kernel page table.
-// only used when booting.
-// does not flush TLB or enable paging.
+/**
+ * Add a mapping to the kernel page table.
+ * Only used when booting into vm mode.
+ * Does not flush TLB or enable paging.
+ */
 void
 kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
 {
@@ -69,90 +69,109 @@ kvminit(void)
   kernel_pagetable = kvmmake();
 }
 
-// Switch the current CPU's h/w page table register to
-// the kernel's page table, and enable paging.
+/**
+ * Switch the current CPU's h/w page table register to
+ * the kernel's page table, and enable paging with required
+ * paging scheme - xv6 uses sv39 by default.
+ */
 void
 kvminithart()
 {
   // wait for any previous writes to the page table memory to finish.
   sfence_vma();
 
-  w_satp(MAKE_SATP(kernel_pagetable));
+  w_satp(MAKE_SATP(SATP_SV39, kernel_pagetable));
 
   // flush stale entries from the TLB.
   sfence_vma();
 }
 
-// Return the address of the PTE in page table pagetable
-// that corresponds to virtual address va.  If alloc!=0,
-// create any required page-table pages.
-//
-// The risc-v Sv39 scheme has three levels of page-table
-// pages. A page-table page contains 512 64-bit PTEs.
-// A 64-bit virtual address is split into five fields:
-//   39..63 -- must be zero.
-//   30..38 -- 9 bits of level-2 index.
-//   21..29 -- 9 bits of level-1 index.
-//   12..20 -- 9 bits of level-0 index.
-//    0..11 -- 12 bits of byte offset within the page.
+/**
+ * Return the address of the PTE in the page table
+ * that corresponds to virtual address va. It may not be valid yet.
+ * Return NULL if anything goes wrong.
+ * 
+ * If alloc == PCREAT, create any required page-table pages.
+ *
+ * The risc-v Sv39 scheme has three levels of page-table
+ * pages. A page-table page contains 512 64-bit PTEs.
+ * A 64-bit virtual address is split into five fields:
+ *  - 39..63 -- must be zero.
+ *  - 30..38 -- 9 bits of level-2 index.
+ *  - 21..29 -- 9 bits of level-1 index.
+ *  - 12..20 -- 9 bits of level-0 index.
+ *  - 0..11 -- 12 bits of byte offset within the page.
+ */
 pte_t *
 walk(pagetable_t pagetable, uint64 va, int alloc)
 {
   if (va >= MAXVA)
-    panic("walk");
+    panic("virtual address out of bounds.");
 
   for (int level = 2; level > 0; level--) {
     pte_t *pte = &pagetable[PX(level, va)];
-    if (*pte & PTE_V) {
+    if (*pte & PTE_V) { // points to pagetable node (level -1)
       pagetable = (pagetable_t)PTE2PA(*pte);
     } else {
-      if (!alloc || (pagetable = (pde_t *)kalloc()) == 0)
-        return 0;
+      if (!alloc || (pagetable = (pde_t *)kalloc()) == NULL) // PCREAT_FALSE, or out of memory
+        return NULL;
       memset(pagetable, 0, PGSIZE);
-      *pte = PA2PTE(pagetable) | PTE_V;
+      *pte = PA2PTE(pagetable) | PTE_V; // got a valid page to use
     }
   }
   return &pagetable[PX(0, va)];
 }
 
-// Look up a virtual address, return the physical address,
-// or 0 if not mapped.
-// Can only be used to look up user pages.
+/**
+ * Look up a virtual address, return the base physical address of data page,
+ * or 0 if not mapped properly.
+ * Can only be used to look up user pages.
+ */
 uint64
 walkaddr(pagetable_t pagetable, uint64 va)
 {
-  pte_t *pte;
-  uint64 pa;
-
   if (va >= MAXVA)
     return 0;
 
+  pte_t *pte;
+  uint64 pa;
+
   pte = walk(pagetable, va, 0);
-  if (pte == 0)
+  if (pte == NULL)		   // page table incomplete for va traversal
     return 0;
-  if ((*pte & PTE_V) == 0)
+  if ((*pte & PTE_V) == 0) 	  // no actual data frame is allocated
     return 0;
-  if ((*pte & PTE_U) == 0)
+  if ((*pte & PTE_U) == 0) 	 // not an user page, return for safety
     return 0;
+ 
   pa = PTE2PA(*pte);
+  if (pa == 0)
+    panic("walkaddr: virtual address is mapped to address 0.");
+
   return pa;
 }
 
-// Create PTEs for virtual addresses starting at va that refer to
-// physical addresses starting at pa.
-// va and size MUST be page-aligned.
-// Returns 0 on success, -1 if walk() couldn't
-// allocate a needed page-table page.
+/**
+ * Create PTEs for virtual addresses starting at va that refer to
+ * physical addresses starting at pa. Assumes the physical memory starting at pa 
+ * already exists (such as MMIO device registers, kernel text/data segments, 
+ * or frames obtained via kalloc()).
+ *
+ * va and size MUST be page-aligned.
+ *
+ * Returns 0 on success, -1 if walk() couldn't
+ * allocate a needed page-table page.
+ */
 int
 mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
 {
   uint64 a, last;
   pte_t *pte;
 
-  if ((va % PGSIZE) != 0)
+  if (!PGALIGNED(va))
     panic("mappages: va not aligned");
 
-  if ((size % PGSIZE) != 0)
+  if (!PGALIGNED(size))
     panic("mappages: size not aligned");
 
   if (size == 0)
@@ -161,7 +180,7 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   a = va;
   last = va + size - PGSIZE;
   for (;;) {
-    if ((pte = walk(pagetable, a, 1)) == 0)
+    if ((pte = walk(pagetable, a, PCREAT)) == NULL)
       return -1;
     if (*pte & PTE_V)
       panic("mappages: remap");
@@ -174,22 +193,27 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   return 0;
 }
 
-// create an empty user page table.
-// returns 0 if out of memory.
+/**
+ * Create an empty user page table (root page).
+ * returns NULL if out of memory.
+ */
 pagetable_t
 uvmcreate()
 {
   pagetable_t pagetable;
   pagetable = (pagetable_t)kalloc();
-  if (pagetable == 0)
-    return 0;
-  memset(pagetable, 0, PGSIZE);
+  if (pagetable == NULL)
+    return NULL;
+  memset(pagetable, 0, PGSIZE); // initially zero valid mappings
   return pagetable;
 }
 
-// Remove npages of mappings starting from va. va must be
-// page-aligned. It's OK if the mappings don't exist.
-// Optionally free the physical memory.
+/**
+ * Remove npages of mappings starting from va. va must be
+ * page-aligned. It's OK if the mappings don't exist.
+ * Optionally free the physical memory and return it to the allocator
+ * if do_free is true.
+ */
 void
 uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
 {
@@ -200,7 +224,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
     panic("uvmunmap: not aligned");
 
   for (a = va; a < va + npages * PGSIZE; a += PGSIZE) {
-    if ((pte = walk(pagetable, a, 0)) == 0) // leaf page table entry allocated?
+    if ((pte = walk(pagetable, a, 0)) == NULL) // leaf page table entry allocated?
       continue;
     if ((*pte & PTE_V) == 0) // has physical page been allocated?
       continue;
@@ -212,8 +236,10 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
   }
 }
 
-// Allocate PTEs and physical memory to grow a process from oldsz to
-// newsz, which need not be page aligned.  Returns new size or 0 on error.
+/** 
+ * Allocate PTEs and physical memory to grow a process from oldsz to
+ * newsz, which need not be page aligned.  Returns new size or 0 on error.
+ */
 uint64
 uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
 {
@@ -226,7 +252,7 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
   oldsz = PGROUNDUP(oldsz);
   for (a = oldsz; a < newsz; a += PGSIZE) {
     mem = kalloc();
-    if (mem == 0) {
+    if (mem == NULL) {
       uvmdealloc(pagetable, a, oldsz);
       return 0;
     }
@@ -241,10 +267,12 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
   return newsz;
 }
 
-// Deallocate user pages to bring the process size from oldsz to
-// newsz.  oldsz and newsz need not be page-aligned, nor does newsz
-// need to be less than oldsz.  oldsz can be larger than the actual
-// process size.  Returns the new process size.
+/**
+ * Deallocate user pages to bring the process size from oldsz to
+ * newsz.oldsz and newsz need not be page-aligned, nor does newsz
+ * need to be less than oldsz.  oldsz can be larger than the actual
+ * process size.  Returns the new process size.
+ */
 uint64
 uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz)
 {
@@ -259,8 +287,10 @@ uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz)
   return newsz;
 }
 
-// Recursively free page-table pages.
-// All leaf mappings must already have been removed.
+/**
+ * Recursively free page-table pages.
+ * All leaf mappings must already have been removed.
+ */
 void
 freewalk(pagetable_t pagetable)
 {
@@ -279,8 +309,10 @@ freewalk(pagetable_t pagetable)
   kfree((void *)pagetable);
 }
 
-// Free user memory pages,
-// then free page-table pages.
+/**
+ * Free user memory pages,
+ * then free page-table pages.
+ */
 void
 uvmfree(pagetable_t pagetable, uint64 sz)
 {
@@ -289,12 +321,14 @@ uvmfree(pagetable_t pagetable, uint64 sz)
   freewalk(pagetable);
 }
 
-// Given a parent process's page table, copy
-// its memory into a child's page table.
-// Copies both the page table and the
-// physical memory.
-// returns 0 on success, -1 on failure.
-// frees any allocated pages on failure.
+/**
+ * Given a parent process's page table, copy
+ * its memory into a child's page table.
+ * Copies both the page table and the
+ * physical memory.
+ * returns 0 on success, -1 on failure.
+ * frees any allocated pages on failure.
+ */
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
@@ -325,22 +359,26 @@ err:
   return -1;
 }
 
-// mark a PTE invalid for user access.
-// used by exec for the user stack guard page.
+/**
+ * Mark a PTE invalid for user access.
+ * Used by exec for the user stack guard page.
+ */
 void
 uvmclear(pagetable_t pagetable, uint64 va)
 {
   pte_t *pte;
 
   pte = walk(pagetable, va, 0);
-  if (pte == 0)
+  if (pte == NULL)
     panic("uvmclear");
-  *pte &= ~PTE_U;
+  *pte &= ~PTE_U; // only s-mode access
 }
 
-// Copy from kernel to user.
-// Copy len bytes from src to virtual address dstva in a given page table.
-// Return 0 on success, -1 on error.
+/**
+ * Copy from kernel to user.
+ * Copy len bytes from src to virtual address dstva in a given page table.
+ * Return 0 on success, -1 on error.
+ *
 int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
@@ -375,10 +413,13 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
   }
   return 0;
 }
+*/
 
-// Copy from user to kernel.
-// Copy len bytes to dst from virtual address srcva in a given page table.
-// Return 0 on success, -1 on error.
+/**
+ * Copy from user to kernel.
+ * Copy len bytes to dst from virtual address srcva in a given page table.
+ * Return 0 on success, -1 on error.
+ *
 int
 copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
 {
@@ -403,11 +444,14 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
   }
   return 0;
 }
+*/
 
-// Copy a null-terminated string from user to kernel.
-// Copy bytes to dst from virtual address srcva in a given page table,
-// until a '\0', or max.
-// Return 0 on success, -1 on error.
+/**
+ * Copy a null-terminated string from user to kernel.
+ * Copy bytes to dst from virtual address srcva in a given page table,
+ * until a '\0', or max.
+ * Return 0 on success, -1 on error.
+ */
 int
 copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 {
@@ -447,10 +491,12 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
   }
 }
 
-// allocate and map user memory if process is referencing a page
-// that was lazily allocated in sys_sbrk().
-// returns 0 if va is invalid or already mapped, or if
-// out of physical memory, and physical address if successful.
+/**
+ * Allocate and map user memory if process is referencing a page
+ * that was lazily allocated in sys_sbrk().
+ * returns 0 if va is invalid or already mapped, or if
+ * out of physical memory, and physical address if successful.
+ *
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
@@ -473,16 +519,24 @@ vmfault(pagetable_t pagetable, uint64 va, int read)
   }
   return mem;
 }
+*/
 
+/**
+ * If va has a valid mapping then return 1,
+ * otherwise return 0 if not.
+ */
 int
 ismapped(pagetable_t pagetable, uint64 va)
 {
   pte_t *pte = walk(pagetable, va, 0);
-  if (pte == 0) {
+  
+  if (pte == NULL) {
     return 0;
   }
-  if (*pte & PTE_V) {
+
+  if (*pte & PTE_V) { // valid
     return 1;
   }
+
   return 0;
 }
