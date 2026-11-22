@@ -2,7 +2,7 @@
 #define PARAM_H
 
 #define NPROC       64                // maximum number of processes
-#define NCPU        8                 // number of harts in the RV2
+#define NCPU        1                 // number of harts in the RV2 - testing one for inital port
 #define NOFILE      16                // open files per process
 #define NFILE       100               // open files per system
 #define NINODE      50                // maximum number of active i-nodes
@@ -12,7 +12,7 @@
 #define MAXOPBLOCKS 10                // max # of blocks any FS op writes
 #define LOGBLOCKS   (MAXOPBLOCKS * 3) // max data blocks in on-disk log
 #define NBUF        (MAXOPBLOCKS * 3) // size of disk block cache
-#define FSSIZE      2000              // size of file system in blocks
+#define FSSIZE      64	              // size of file system in blocks
 #define MAXPATH     128               // maximum file path name
 #define USERSTACK   1                 // user stack pages
 
