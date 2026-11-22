@@ -5,6 +5,7 @@
 #include <xv6/defs.h>
 #include <sbi/sbi_legacy.h>
 #include <drivers/uart/sbi_uart.h>
+#include <mm/mm.h>
 
 extern void main();
 
@@ -12,14 +13,14 @@ extern void main();
 __aligned(16) char stack0[4096 * NCPU];
 
 // entry.S jumps here in supervisor mode on stack0.
-__noreturn void
+__noreturn __cold void
 start()
 {
   intr_off();
   w_sie(0);
 
-  w_satp(0);
-  sfence_vma();
+  w_satp(SATP_BARE); // disable paging for now
+  sfence_vma();	     // flush TLB for good practice
 
   main();
 

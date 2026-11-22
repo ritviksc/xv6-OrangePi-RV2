@@ -14,14 +14,12 @@
 #include <sbi/sbi_hsm.h>
 #include <drivers/watchdog/wdt.h>
 #include <drivers/watchdog/pmic_wdt.h>
-// #include "defs.h"
-
-// volatile static int started = 0;
+#include <mm/kalloc.h>
+#include <mm/vm.h>
 
 volatile uint64 timer;
 extern int uartgetc();
 
-// start() jumps here on all CPUs eventually.
 __noreturn __cold void
 main()
 {
@@ -62,8 +60,11 @@ main()
     printk("hart state: %ld\n", ret.value);  
 
   }
-
-  sbiprobe();	      // probe sbi extensions
+ 
+  sbiprobe();	      // report status for sbi extensions
+  kinit();	      // physical page allocator
+  kvminit();	      // create kernel page table
+  kvminithart();      // turn on paging
   trapinit();         // trap vectors
   trapinithart();     // install kernel trap vector
   plicinit();         // set up interrupt controller
