@@ -37,8 +37,11 @@ OBJS = \
         $(B)/trap/trap.o \
 	$(B)/console/console.o \
 	$(B)/lib/printk.o \
+        $(B)/lib/string.o \
 	$(B)/locks/spinlock.o \
  	$(B)/cpu/cpu.o \
+        $(B)/mm/kalloc.o \
+        $(B)/mm/vm.o
 
 ifndef TOOLPREFIX
 TOOLPREFIX := $(shell if riscv64-unknown-elf-objdump -i 2>&1 | grep 'elf64-big' >/dev/null 2>&1; \
