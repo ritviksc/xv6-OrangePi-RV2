@@ -22,7 +22,7 @@ extern void kernelvec();
 extern int devintr();
 
 void
-trapinit()
+trapinit(void)
 {
   initlock(&tickslock, "time");
 }
@@ -40,10 +40,8 @@ trapinithart(void)
  * Handle an interrupt, exception, or system call from user space.
  * called from, and returns to, trampoline.S
  * @return user satp for trampoline.S to switch to.
- */
-
-
-/* uint64
+ *
+ uint64
 usertrap()
 {
   int which_dev = 0;
@@ -117,7 +115,7 @@ prepare_return()
 {
   struct proc *p = myproc();
 
-  ** 
+   
    * We're about to switch the destination of traps from
    * kerneltrap() to usertrap(). because a trap from kernel
    * code to usertrap would be a disaster, turn off interrupts.
@@ -155,7 +153,7 @@ prepare_return()
  * are handled by this trap handler, on whatever the current kernel stack is.
  */
 void
-kerneltrap()
+kerneltrap(void)
 {
   int which_dev = 0;
   uint64 sepc = r_sepc();
@@ -163,23 +161,23 @@ kerneltrap()
   uint64 scause = r_scause();
 
   if ((sstatus & SSTATUS_SPP) == 0)
-    panic("kerneltrap() -> not from supervisor mode");
+    panic("kerneltrap: not from supervisor mode");
   
   if (intr_get() != 0)
-    panic("kerneltrap() -> interrupts enabled");
+    panic("kerneltrap: interrupts enabled");
 
   if ((which_dev = devintr()) == 0) {
     // interrupt or trap from an unknown source
-    printk("kerneltrap() -> scause=0x%lx sepc=0x%lx stval=0x%lx\n", scause, r_sepc(),
+    printk("kerneltrap: scause=0x%lx sepc=0x%lx stval=0x%lx\n", scause, r_sepc(),
            r_stval());
-    panic("kerneltrap() -> unknown trap source");
+    panic("kerneltrap: unknown trap source");
   }
 
   // give up the CPU if this is a timer interrupt.
   if (which_dev == 2){ // && myproc() != 0)
     // yield();
     if ((ticks & 1023) == 0)
-      printk("kerneltrap() -> timer interrupt\n");
+      printk("kerneltrap: timer interrupt\n");
   }
 
   // the yield() may have caused some traps to occur,
@@ -189,7 +187,7 @@ kerneltrap()
 }
 
 void
-clockintr()
+clockintr(void)
 {
   // kernels notion of time
   if (cpuid() == 0) {
@@ -214,50 +212,48 @@ clockintr()
  * and handle it.
  * In the scause register, the MSB will either 0 or 1.
  * If it is 0, an synchronous interrupt occured, else if its 1
- * an asynchronous interrupt occured. xv6 as of now supports
- * supervisor external and timer interrupts.
+ * an asynchronous interrupt occured.
  * @return 2 if timer interrupt
  * 	   1 if other device
  * 	   0 if not recognized
  */
-__hot int
-devintr()
+int
+devintr(void)
 {
   uint64 scause = r_scause();
+  
+  if ((long)scause < 0) { // ASYNC
 
-  // 1000...1001 - least 4 bits represent 9
-  if (scause == 0x8000000000000009L) {
-    // this is a supervisor external interrupt, via PLIC.
+    if (scause == EXT_IRQ) {
+      printk("External interrupt\n");
+      // irq indicates which device interrupted.
+      int irq = plic_claim();
+      printk("External irq id: %d\n", irq);
+      if (irq == IRQ_UART0) {
+        uartintr();
+      } else if (irq) {
+        printk("devintr: unexpected interrupt irq=%d\n", irq);
+      }
 
-    printk("External interrupt\n");
-    // irq indicates which device interrupted.
-    int irq = plic_claim();
-    printk("External irq id: %d\n", irq);
+     /** 
+      * The PLIC allows each device to raise at most one
+      * interrupt at a time; tell the PLIC the device is
+      * now allowed to interrupt again. This is necessary so
+      * device wont be "pending" potentially 
+      * causing an interrupt storm.
+      */
+      if (irq != 0)
+       plic_complete(irq);
 
-    if (irq == IRQ_UART0) {
-      uartintr();
-    } else if (irq) {
-      printk("devintr() -> unexpected interrupt irq=%d\n", irq);
-    }
-
-    /** 
-     * The PLIC allows each device to raise at most one
-     * interrupt at a time; tell the PLIC the device is
-     * now allowed to interrupt again. This is necessary so
-     * device wont be "pending" potentially 
-     * causing an interrupt storm.
-     */
-    if (irq != 0)
-      plic_complete(irq);
-
-    return 1;
-
-  // 1000...0101 - least 4 bits represent 5
-  } else if (scause == 0x8000000000000005L) {
-      // timer interrupt.
+      return 1;
+    } else if (scause == TIMER_IRQ) {
       clockintr();
       return 2;
-  } else {
+    } else {
       return 0;
+    }
   }
+
+  //SYNC
+  return 0;
 }
