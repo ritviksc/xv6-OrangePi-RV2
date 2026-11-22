@@ -1,60 +1,80 @@
-// Physical memory allocator, for user processes,
-// kernel stacks, page-table pages,
-// and pipe buffers. Allocates whole 4096-byte pages.
+/**
+ * Physical memory allocator, for user processes,
+ * kernel stacks, page tables,
+ * and pipe buffers. Allocates whole PGSIZE (4096-byte) pages.
+ */
 
-#include "types.h"
-#include "param.h"
-#include "memlayout.h"
-#include "spinlock.h"
-#include "riscv.h"
-#include "defs.h"
+#include <string.h>
+#include <xv6/types.h>
+#include <xv6/param.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <locks/spinlock.h>
+#include <mm/mm.h>
+#include <mm/kalloc.h>
+#include <drivers/tty/printk.h>
 
-void freerange(void *pa_start, void *pa_end);
-
-extern char end[]; // first address after kernel.
-                   // defined by kernel.ld.
-
-struct run {
-  struct run *next;
-};
-
-struct {
+/**
+ * Global physical frame allocator (GPFA).
+ * Simple memory data structure shared by all harts.
+ * Lock is used to prevent corruption of list if
+ * two or more harts want to access the allocator.
+ */
+static struct {
   struct spinlock lock;
-  struct run *freelist;
+  struct page_node *freelist; // HEAD of linked list
 } kmem;
 
+/**
+ * Build free list with page aligned blocks
+ * of free physical memory to hand out.
+ */
 void
-kinit()
+kinit(void)
 {
   initlock(&kmem.lock, "kmem");
   freerange(end, (void *)PHYSTOP);
 }
 
+/**
+ * Free up PGSIZE frames that lie between pa_start
+ * and pa_end. Skips any trailing partial frame if 
+ * pa_end is unaligned. 
+ * pa_start MUST be PGSIZE aligned, while pa_end doesn't
+ * need to be.
+ */
 void
 freerange(void *pa_start, void *pa_end)
 {
-  char *p;
-  p = (char *)PGROUNDUP((uint64)pa_start);
-  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE)
-    kfree(p);
+  uint64 start = (uint64)pa_start;
+  if (!PGALIGNED(start)) // pa_start must be algined
+    start = (uint64)PGROUNDUP(start);
+  
+  char *s = (char*)start;
+  char *e = (char*)pa_end;
+  while (s <= e && (uint64)e - (uint64)s >= PGSIZE) { // prevent overflow
+    kfree(s);
+    s += PGSIZE;
+  }
 }
 
-// Free the page of physical memory pointed at by pa,
-// which normally should have been returned by a
-// call to kalloc().  (The exception is when
-// initializing the allocator; see kinit above.)
+/**
+ * Free the page of physical memory pointed at by pa,
+ * which normally should have been returned by a
+ * call to kalloc().
+ * The exception is when initializing the allocator - see kinit() above.
+ */
 void
 kfree(void *pa)
 {
-  struct run *r;
+  struct page_node *r;
 
-  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
+  if (!PGALIGNED((uint64)(pa) || (char *)pa < end || (uint64)pa >= PHYSTOP))
     panic("kfree");
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
 
-  r = (struct run *)pa;
+  r = (struct page_node *)pa;
 
   acquire(&kmem.lock);
   r->next = kmem.freelist;
@@ -62,13 +82,15 @@ kfree(void *pa)
   release(&kmem.lock);
 }
 
-// Allocate one 4096-byte page of physical memory.
-// Returns a pointer that the kernel can use.
-// Returns 0 if the memory cannot be allocated.
+/** 
+ * Allocate one 4096-byte page of physical memory.
+ * Returns a pointer that the kernel can use.
+ * Returns NULL if the memory cannot be allocated.
+ */
 void *
 kalloc(void)
 {
-  struct run *r;
+  struct page_node *r;
 
   acquire(&kmem.lock);
   r = kmem.freelist;
