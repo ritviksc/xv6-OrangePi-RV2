@@ -55,7 +55,7 @@ main()
 
   struct sbiret ret;
   //check hart status(es) for testing
-  for (uint32 i = 0; i < NCPU; i++){
+  for (uint32 i = 0; i < 8; i++){
     ret = sbi_hart_get_status(i);
     printk("hart state: %ld\n", ret.value);  
 
