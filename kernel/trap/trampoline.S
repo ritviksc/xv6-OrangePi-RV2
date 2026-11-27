@@ -16,6 +16,8 @@
 .section trampsec
 .globl trampoline
 .globl usertrap
+
+.align 12
 trampoline:
 
 # stvec must be aligned to at least a 4 byte boundary so interrupts 
@@ -23,16 +25,16 @@ trampoline:
 # the lowest two bits in stvec must be either 01 or 00. 00 for direct mode,
 # or 01 for vectored mode.
 # xv6 aligns it to a 16 byte boundary to make sure since 
-# NOTE: align x implies aligning to a 2^x byte boundary (if using GAS)
+# NOTE: align x implies aligning to a 2^x byte boundary (if using RISC-V GAS)
 .align 4
-
 .globl uservec
+
 uservec:    
 	#
         # trap.c sets stvec to point here, so
         # traps from user space start here,
         # in supervisor mode, but with a
-        # user page table.
+        # userz page table.
         #
 
         # save user a0 in sscratch so
