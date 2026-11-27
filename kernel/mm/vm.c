@@ -29,9 +29,9 @@ kvmmake(void)
   memset(kpgtbl, 0, PGSIZE); // initally mark every entry as invalid
 
   // UART
-  kvmmap(kpgtbl, UART0, UART0, PGSIZE, PTE_R | PTE_W);
+  kvmmap(kpgtbl, UART0, UART0, PGSIZE, PTE_R | PTE_W | PTE_PBMT_IO);
   // PLIC
-  kvmmap(kpgtbl, PLIC_BASE, PLIC_BASE, 0x04000000UL, PTE_R | PTE_W);
+  kvmmap(kpgtbl, PLIC_BASE, PLIC_BASE, 0x04000000UL, PTE_R | PTE_W | PTE_PBMT_IO);
 
   // map kernel text executable and read-only.
   kvmmap(kpgtbl, KERNBASE, KERNBASE, (uint64)etext - KERNBASE, PTE_R | PTE_X);
@@ -56,7 +56,7 @@ kvmmake(void)
  * Does not flush TLB or enable paging.
  */
 void
-kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
+kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, uint64 perm)
 {
   if (mappages(kpgtbl, va, sz, pa, perm) != 0)
     panic("kvmmap");
@@ -163,7 +163,7 @@ walkaddr(pagetable_t pagetable, uint64 va)
  * allocate a needed page-table page.
  */
 int
-mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
+mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, uint64 perm)
 {
   uint64 a, last;
   pte_t *pte;
@@ -184,7 +184,7 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
       return -1;
     if (*pte & PTE_V)
       panic("mappages: remap");
-    *pte = PA2PTE(pa) | perm | PTE_V;
+    *pte = PA2PTE(pa) | perm | PTE_V | PTE_A | PTE_D;
     if (a == last)
       break;
     a += PGSIZE;
@@ -241,7 +241,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
  * newsz, which need not be page aligned.  Returns new size or 0 on error.
  */
 uint64
-uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
+uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, uint64 xperm)
 {
   char *mem;
   uint64 a;
@@ -513,7 +513,7 @@ vmfault(pagetable_t pagetable, uint64 va, int read)
   if (mem == 0)
     return 0;
   memset((void *)mem, 0, PGSIZE);
-  if (mappages(p->pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
+  if (mappages(pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
     kfree((void *)mem);
     return 0;
   }
@@ -528,6 +528,9 @@ vmfault(pagetable_t pagetable, uint64 va, int read)
 int
 ismapped(pagetable_t pagetable, uint64 va)
 {
+  if (va >= MAXVA)
+    return 0;
+
   pte_t *pte = walk(pagetable, va, 0);
   
   if (pte == NULL) {

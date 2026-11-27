@@ -68,7 +68,7 @@ kfree(void *pa)
 {
   struct page_node *r;
 
-  if (!PGALIGNED((uint64)(pa) || (char *)pa < end || (uint64)pa >= PHYSTOP))
+  if (!PGALIGNED(pa) || (uint64)pa < (uint64)end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
   // Fill with junk to catch dangling refs.
