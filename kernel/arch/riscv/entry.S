@@ -28,6 +28,7 @@ _entry:
         add sp, sp, a2
 
 # hart 0 is responsible for clearing bss section
+        bnez tp, call_start
 bss_init:
 	la t0,bss_start
 	la t1,bss_end
