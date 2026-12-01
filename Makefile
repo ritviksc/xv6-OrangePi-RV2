@@ -172,7 +172,7 @@ UCFLAGS += -march=rv64gc -mabi=lp64 -std=gnu99 -MD -mcmodel=medany
 UCFLAGS += -ffreestanding -fno-common -nostdlib -nostdinc
 UCFLAGS += -fno-builtin-strncpy -fno-builtin-strncmp -fno-builtin-strlen -fno-builtin-memset
 UCFLAGS += -fno-builtin-memmove -fno-builtin-memcmp -fno-builtin-memcpy -fno-builtin-bzero
-UCFLAGS += -Wno-main -Os -I. -I$(U)/compat -I$(K)/$(I)
+UCFLAGS += -Wno-main -Wno-unused-but-set-variable -Os -I. -I$(U)/compat -I$(K)/$(I)
 UCFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 UCFLAGS += -I$(GCC_INC)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
@@ -194,9 +194,26 @@ $(U)/%.o: $(U)/%.c
 	$(CC) $(UCFLAGS) -c -o $@ $<
 
 UPROGS = \
+	$(U)/_cat \
+	$(U)/_echo \
+	$(U)/_forktest \
+	$(U)/_grep \
 	$(U)/_init \
+	$(U)/_kill \
+	$(U)/_ln \
+	$(U)/_ls \
+	$(U)/_mkdir \
+	$(U)/_rm \
 	$(U)/_sh \
-	$(U)/_echo
+	$(U)/_stressfs \
+	$(U)/_usertests \
+	$(U)/_grind \
+	$(U)/_wc \
+	$(U)/_zombie \
+	$(U)/_logstress \
+	$(U)/_forphan \
+	$(U)/_dorphan \
+	$(U)/_sync
 
 $(U)/_%: $(U)/%.o $(ULIB) $(U)/user.ld
 	$(LD) $(ULDFLAGS) -T $(U)/user.ld -o $@ $< $(ULIB)
