@@ -119,6 +119,8 @@ void
 uartwrite(char buf[], int n)
 {
   for (int i = 0; i < n; i++) {
+    if (buf[i] == '\n')
+      uartputc_sync('\r');
     uartputc_sync(buf[i]);
   }
 }
