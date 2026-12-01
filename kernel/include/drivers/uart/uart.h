@@ -124,7 +124,7 @@ uart_write(uint64 base, uint64 reg, uint32 val)
 #define LCR_BAUD_LATCH  	(1 << 7) // special mode to set baud rate
 
 
-#define MCR			3
+#define MCR			4
 #define OUT2_SIGNAL		(1 << 3)
 
 #define LSR             	5        // line status register
