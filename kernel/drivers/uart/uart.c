@@ -21,6 +21,7 @@
 #include <drivers/uart/uart.h>
 #include <drivers/reset/reset.h>
 #include <drivers/tty/console.h>
+#include <xv6/defs.h>
 #include <arch/riscv/rv2/memlayout.h>
 // #include <arch/riscv/riscv.h>
 // #include <locks/spinlock.h>
@@ -112,23 +113,15 @@ uartinit()
 }
 
 /**
- * Transmit buf[] to the output buffer. It blocks if the
- * uart is busy, so it cannot be called from
- * interrupts, only from write() system calls.
- *
+ * Transmit buf[] to the UART synchronously.
+ */
 void
 uartwrite(char buf[], int n)
 {
-  acquire(&tx_lock);
-
-  int i = 0;
-  while (i < n) {
-    uartstart();
+  for (int i = 0; i < n; i++) {
+    uartputc_sync(buf[i]);
   }
-
-  release(&tx_lock);
 }
-*/
 
 /**
  * Write a byte to the uart without using
@@ -241,8 +234,7 @@ rx_handler: // NOTE: goto's are generally discouraged but I feel like they work 
         while((c = uartgetc()) != RX_EMPTY){ 
           if (c == ERR_CHAR)
             continue;
-          // consoleintr(c);
-          uartputc_sync(c); // TESTING
+          consoleintr(c);
         }
 	break;
       }

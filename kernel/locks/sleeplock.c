@@ -1,13 +1,13 @@
 // Sleeping lock - a conventional mutex lock
 
-#include "types.h"
-#include "riscv.h"
-#include "defs.h"
-#include "param.h"
-#include "memlayout.h"
-#include "spinlock.h"
-#include "proc.h"
-#include "sleeplock.h"
+#include <xv6/types.h>
+#include <arch/riscv/riscv.h>
+#include <xv6/defs.h>
+#include <xv6/param.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <locks/spinlock.h>
+#include <proc/proc.h>
+#include <locks/sleeplock.h>
 
 void
 initsleeplock(struct sleeplock *lk, char *name)

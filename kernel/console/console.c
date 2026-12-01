@@ -18,12 +18,11 @@
 #include <locks/spinlock.h>
 #include <locks/sleeplock.h>
 #include <proc/proc.h>
-// #include "fs.h"
-// #include "file.h"
-// #include "memlayout.h"
-// #include "riscv.h"
-// #include "defs.h"
-// #include "proc.h"
+#include <fs/fs.h>
+#include <fs/file.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <arch/riscv/riscv.h>
+#include <xv6/defs.h>
 
 #define BACKSPACE 0x100       // erase the last output character
 #define C(x)      ((x) - '@') // Control-x
@@ -49,7 +48,6 @@ consputc(int c)
   }
 }
 
-/*
 struct {
   struct spinlock lock;
 
@@ -60,9 +58,7 @@ struct {
   uint w; // Write index
   uint e; // Edit index
 } cons;
-*/
 
-/*
 //
 // user write() system calls to the console go here.
 // uses sleep() and UART interrupts.
@@ -193,17 +189,16 @@ consoleintr(int c)
 
   release(&cons.lock);
 }
-*/
 
 void
 consoleinit(void)
 {
-  // initlock(&cons.lock, "cons");
+  initlock(&cons.lock, "cons");
 
   uartinit();
 
   // connect read and write system calls
   // to consoleread and consolewrite.
-  // devsw[CONSOLE].read = consoleread;
-  // devsw[CONSOLE].write = consolewrite;
+  devsw[CONSOLE].read = consoleread;
+  devsw[CONSOLE].write = consolewrite;
 }

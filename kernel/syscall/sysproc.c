@@ -1,11 +1,12 @@
-#include "types.h"
-#include "riscv.h"
-#include "defs.h"
-#include "param.h"
-#include "memlayout.h"
-#include "spinlock.h"
-#include "proc.h"
-#include "vm.h"
+#include <xv6/types.h>
+#include <arch/riscv/riscv.h>
+#include <xv6/defs.h>
+#include <xv6/param.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <locks/spinlock.h>
+#include <proc/proc.h>
+#include <mm/mm.h>
+#include <mm/vm.h>
 
 uint64
 sys_exit(void)

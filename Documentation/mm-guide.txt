@@ -1,0 +1,44 @@
+1. General OS & Hardware Memory Foundations (Free Books)
+Operating Systems: Three Easy Pieces (OSTEP) — Remzi & Andrea Arpaci-Dusseau
+
+Focus: The Virtualization (Memory) section (Chapters 13–24).
+
+Why it's great: Written in a clear, first-principles style that bridges directly from simple base-and-bounds to multi-level page tables, TLBs, demand paging, and page-replacement policies (LRU, Clock). Available free chapter-by-chapter on the authors' website (ostep.org).
+
+What Every Programmer Should Know About Memory — Ulrich Drepper
+
+Focus: Hardware memory hierarchy—CPU caches (L1/L2/L3), cache coherency protocols (MESI), DRAM architecture, TLBs, and NUMA topology.
+
+Why it's great: Explains the physical hardware realities (cache lines, virtual vs. physical indexing, TLB shootdowns) that dictate why Linux's mm/ subsystem is designed the way it is. Available free as a PDF online.
+
+xv6: a simple, Unix-like teaching operating system (RISC-V Edition) — Russ Cox, Frans Kaashoek, Robert Morris
+
+Focus: Chapter 3 (Page Tables) and Chapter 4 (Traps and System Calls).
+
+Why it's great: Gives you the concise mental blueprint of kalloc, walk, mappages, and Sv39 translation before scaling up to Linux's millions of lines of code.
+
+2. Linux Kernel Memory Subsystem (mm/) Specifics (Free Books & Docs)
+Understanding the Linux Virtual Memory Manager — Mel Gorman
+
+Focus: Zones (ZONE_DMA, ZONE_NORMAL), the Buddy Allocator (page_alloc.c), Slab/SLUB allocators, vmalloc, page fault handling, and page frame reclaim (kswapd).
+
+Why it's great: Even though it was written against the 2.6 kernel, it remains the single best book-length architectural walkthrough of Linux mm/. Mel Gorman released the full text and PDF freely on kernel.org (kernel.org/doc/gorman/).
+
+The Official Linux Kernel Memory Management Documentation (docs.kernel.org/mm/)
+
+Focus: Modern 6.x concepts that post-date Mel Gorman's book—including Folios, Maple Trees, Per-VMA locking, Anonymous vs. File-backed memory, Reverse Mapping (rmap), OOM Killer, and zswap/transparent huge pages.
+
+Why it's great: Maintained directly inside the mainline kernel tree (Documentation/mm/), so it reflects current data structures rather than outdated 2.6 structs.
+
+Linux Insides (Memory Management chapters) — Alexander Kuleshov (0xax.gitbooks.io/linux-insides)
+
+Focus: Early boot memory initialization (memblock), fixmap, and early page-table setup step-by-step from assembly into C.
+
+Why it's great: Walks line-by-line through early boot memory handoff, which pairs directly with understanding arch/riscv/mm/init.c.
+
+Suggested Reading Order
+Drepper (What Every Programmer Should Know About Memory — Chapters 1–4): Locks in the hardware cache and TLB physics.
+
+Mel Gorman (Understanding the Linux Virtual Memory Manager — Chapters 1–3, 6, 8, 10): Gives you the macro architecture of zones, buddy allocation, slabs, and reclaim.
+
+Official docs.kernel.org/mm/ + LWN.net mm index: Updates Gorman's mental model to modern 6.x structures (struct folio, maple_tree, and vma_start_read / per-VMA locks) while reading arch/riscv/mm/ and mm/ side-by-side.

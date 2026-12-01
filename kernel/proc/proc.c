@@ -1,10 +1,12 @@
-#include "types.h"
-#include "param.h"
-#include "memlayout.h"
-#include "riscv.h"
-#include "spinlock.h"
-#include "proc.h"
-#include "defs.h"
+#include <xv6/types.h>
+#include <xv6/param.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <arch/riscv/riscv.h>
+#include <mm/mm.h>
+#include <locks/spinlock.h>
+#include <cpu/cpu.h>
+#include <proc/proc.h>
+#include <xv6/defs.h>
 
 // struct cpu cpus[NCPU];
 

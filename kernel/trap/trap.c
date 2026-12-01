@@ -9,7 +9,9 @@
 #include <drivers/plic/plic.h>
 #include <drivers/tty/printk.h>
 #include <locks/spinlock.h>
+#include <mm/mm.h>
 #include <proc/proc.h>
+#include <xv6/defs.h>
 
 struct spinlock tickslock;
 uint ticks;
@@ -40,8 +42,8 @@ trapinithart(void)
  * Handle an interrupt, exception, or system call from user space.
  * called from, and returns to, trampoline.S
  * @return user satp for trampoline.S to switch to.
- *
- uint64
+ */
+uint64
 usertrap()
 {
   int which_dev = 0;
@@ -49,10 +51,10 @@ usertrap()
   if ((r_sstatus() & SSTATUS_SPP) != 0)
     panic("usertrap() -> not from user mode");
 
-  **
+  /**
    * Send interrupts and exceptions to kerneltrap(),
    * since we're now in the kernel.
-   *
+   */
   w_stvec((uint64)kernelvec);
 
   struct proc *p = myproc();
@@ -65,16 +67,16 @@ usertrap()
 
     if (killed(p))
       kexit(-1);
-    ** 
+    /**
      * Sepc points to the ecall instruction,
      * but we want to return to the next instruction.
-     
+     */
     p->trapframe->epc += 4;
 
-    ** 
+    /**
      * An interrupt will change sepc, scause, and sstatus,
      * so enable only now that we're done with those registers.
-     *
+     */
     intr_on();
 
     syscall();
@@ -105,22 +107,20 @@ usertrap()
   // return to trampoline.S; satp value in a0.
   return satp;
 }
-*/
 
 /**
  * Set up trapframe and control registers for a return to user space
- *
+ */
 void
 prepare_return()
 {
   struct proc *p = myproc();
 
-   
+  /**
    * We're about to switch the destination of traps from
    * kerneltrap() to usertrap(). because a trap from kernel
    * code to usertrap would be a disaster, turn off interrupts.
-   *
-
+   */
   intr_off();
 
   // send syscalls, interrupts, and exceptions to uservec in trampoline.S
@@ -146,7 +146,6 @@ prepare_return()
   // set S Exception Program Counter to the saved user pc.
   w_sepc(p->trapframe->epc);
 }
-*/
 
 /**
  * Interrupts and exceptions that occur from executing kernel code
@@ -174,11 +173,8 @@ kerneltrap(void)
   }
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2){ // && myproc() != 0)
-    // yield();
-    if ((ticks & 1023) == 0)
-      printk("kerneltrap: timer interrupt\n");
-  }
+  if (which_dev == 2 && myproc() != 0)
+    yield();
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
@@ -193,7 +189,7 @@ clockintr(void)
   if (cpuid() == 0) {
     acquire(&tickslock);
     ticks++;
-   //  wakeup(&ticks);
+    wakeup(&ticks);
     release(&tickslock);
   }
 

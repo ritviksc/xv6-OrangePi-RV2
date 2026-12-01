@@ -35,13 +35,28 @@ OBJS = \
         $(B)/sbi/hsm.o \
 	$(B)/trap/kernelvec.o \
         $(B)/trap/trap.o \
+        $(B)/trap/trampoline.o \
 	$(B)/console/console.o \
 	$(B)/lib/printk.o \
         $(B)/lib/string.o \
 	$(B)/locks/spinlock.o \
+        $(B)/locks/sleeplock.o \
  	$(B)/cpu/cpu.o \
         $(B)/mm/kalloc.o \
-        $(B)/mm/vm.o
+        $(B)/mm/vm.o \
+        $(B)/proc/proc.o \
+        $(B)/proc/swtch.o \
+        $(B)/proc/exec.o \
+        $(B)/syscall/syscall.o \
+        $(B)/syscall/sysfile.o \
+        $(B)/syscall/sysproc.o \
+        $(B)/fs/bio.o \
+        $(B)/fs/fs.o \
+        $(B)/fs/log.o \
+        $(B)/fs/file.o \
+        $(B)/fs/pipe.o \
+        $(B)/drivers/virtio/ramdisk/ramdisk.o \
+        $(B)/drivers/virtio/ramdisk/rdisk_img.o
 
 ifndef TOOLPREFIX
 TOOLPREFIX := $(shell if riscv64-unknown-elf-objdump -i 2>&1 | grep 'elf64-big' >/dev/null 2>&1; \
@@ -109,6 +124,10 @@ $(B)/%.o: $(K)/%.c
 #
 # Compile assembly sources.
 #
+$(B)/drivers/virtio/ramdisk/rdisk_img.o: $(K)/drivers/virtio/ramdisk/rdisk_img.S fs.img
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $(B)/%.o: $(K)/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<

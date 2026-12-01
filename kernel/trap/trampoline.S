@@ -10,8 +10,9 @@
 # a page boundary.
 #
 
-#include "riscv.h"
-#include "memlayout.h"
+#define PGSIZE 4096
+#define MAXVA (1 << (9 + 9 + 9 + 12 - 1))
+#include <arch/riscv/rv2/memlayout.h>
 
 .section trampsec
 .globl trampoline

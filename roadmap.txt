@@ -1,0 +1,53 @@
+MILESTONE 1 - Board alive
+  * boot
+  * MMIO
+  * watchdog
+  * I2C/PMIC
+  * SBI
+
+
+MILESTONE 2 - Debugging
+  * UART polling
+  * printf
+  * console
+
+
+MILESTONE 3 - CPU control
+  * spinlocks
+  * kernel traps
+  * timer interrupts
+
+
+MILESTONE 4 - Hardware interrupts
+  * K1 interrupt controller (PLIC)
+  * UART interrupts
+
+
+MILESTONE 5 - Memory
+  * kalloc
+  * Sv39
+  * kernel page table
+
+
+MILESTONE 6 - Processes
+  * proc
+  * scheduler
+  * swtch
+
+
+MILESTONE 7 - User mode
+  * trampoline
+  * usertrap
+  * sret
+  * syscall
+
+
+MILESTONE 8 - Persistent storage
+  * K1 storage controller
+  * block I/O
+
+
+MILESTONE 9 - Full xv6
+  * filesystem
+  * exec
+  * shell

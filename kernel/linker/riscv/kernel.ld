@@ -13,6 +13,10 @@ SECTIONS
     *(.text._entry)
     *(.text .text.*)
     . = ALIGN(0x1000);
+    _trampoline = .;
+    *(trampsec)
+    . = ALIGN(0x1000);
+    ASSERT(. - _trampoline == 0x1000, "error: trampoline larger than one page");
     PROVIDE(etext = .);
   }
 
@@ -30,15 +34,14 @@ SECTIONS
     *(.data .data.*)
   }
   
-  /* We want the ramdisk to start at a new fresh page and end at a last byte of a page
+  /* We want the ramdisk to start at a new fresh page and end at a last byte of a page */
   . = ALIGN(4096);
   PROVIDE(rdisk_start = .);
   .ramdisk : {
     *(.ramdisk)
   }
   . = ALIGN(4096);
-  PROVIDE(rdisk_end = .); address of new page, 1 byte after ram disk end 
-  */
+  PROVIDE(rdisk_end = .); /* address of new page, 1 byte after ram disk end */
   
   .bss : {
     . = ALIGN(16);

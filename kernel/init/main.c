@@ -16,6 +16,9 @@
 #include <drivers/watchdog/pmic_wdt.h>
 #include <mm/kalloc.h>
 #include <mm/vm.h>
+#include <proc/proc.h>
+#include <drivers/ramdisk.h>
+#include <xv6/defs.h>
 
 volatile uint64 timer;
 extern int uartgetc();
@@ -65,21 +68,21 @@ main()
   kinit();	      // physical page allocator
   kvminit();	      // create kernel page table
   kvminithart();      // turn on paging
+  procinit();         // process table
   trapinit();         // trap vectors
   trapinithart();     // install kernel trap vector
   plicinit();         // set up interrupt controller
   plicinithart();     // ask PLIC for device interrupts
+  binit();            // buffer cache
+  iinit();            // inode table
+  fileinit();         // file table
+  ramdiskinit();      // emulated hard disk
+  userinit();         // first user process
   irqinit();	      // enable external and timer irqs for this hart
   timerinit(); 	      // schedule first timer interrupt
   __atomic_thread_fence(__ATOMIC_SEQ_CST);
 
-  for(;;) {
-    if (ReadReg(LSR) & 0x01) {
-      int c = uartgetc();
-      if (c >= 0)
-        printk("Received character: %c\n", c);					    }
-  }
-    
+  scheduler();
 
   __unreachable;   
 }

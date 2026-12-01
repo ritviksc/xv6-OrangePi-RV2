@@ -1,11 +1,11 @@
-#include "types.h"
-#include "param.h"
-#include "memlayout.h"
-#include "riscv.h"
-#include "spinlock.h"
-#include "proc.h"
-#include "syscall.h"
-#include "defs.h"
+#include <xv6/types.h>
+#include <xv6/param.h>
+#include <arch/riscv/rv2/memlayout.h>
+#include <arch/riscv/riscv.h>
+#include <locks/spinlock.h>
+#include <proc/proc.h>
+#include <xv6/syscall.h>
+#include <xv6/defs.h>
 
 // Fetch the uint64 at addr from the current process.
 int

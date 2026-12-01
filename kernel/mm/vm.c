@@ -13,8 +13,11 @@
 #include <drivers/tty/printk.h>
 #include <drivers/uart/uart.h>
 #include <drivers/plic/plic.h>
+#include <xv6/defs.h>
 
 pagetable_t kernel_pagetable;
+
+extern char trampoline[]; // trampoline.S
 
 // Make a direct-map page table for the kernel.
 pagetable_t
@@ -42,10 +45,10 @@ kvmmake(void)
 
   // map the trampoline for trap entry/exit to
   // the highest virtual address in the kernel.
-  // kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
+  kvmmap(kpgtbl, TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 
   // allocate and map a kernel stack for each process.
-  // proc_mapstacks(kpgtbl);
+  proc_mapstacks(kpgtbl);
 
   return kpgtbl;
 }
@@ -378,7 +381,7 @@ uvmclear(pagetable_t pagetable, uint64 va)
  * Copy from kernel to user.
  * Copy len bytes from src to virtual address dstva in a given page table.
  * Return 0 on success, -1 on error.
- *
+ */
 int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
@@ -413,13 +416,12 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
   }
   return 0;
 }
-*/
 
 /**
  * Copy from user to kernel.
  * Copy len bytes to dst from virtual address srcva in a given page table.
  * Return 0 on success, -1 on error.
- *
+ */
 int
 copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
 {
@@ -444,7 +446,6 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
   }
   return 0;
 }
-*/
 
 /**
  * Copy a null-terminated string from user to kernel.
@@ -496,7 +497,7 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
  * that was lazily allocated in sys_sbrk().
  * returns 0 if va is invalid or already mapped, or if
  * out of physical memory, and physical address if successful.
- *
+ */
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
@@ -519,7 +520,6 @@ vmfault(pagetable_t pagetable, uint64 va, int read)
   }
   return mem;
 }
-*/
 
 /**
  * If va has a valid mapping then return 1,
