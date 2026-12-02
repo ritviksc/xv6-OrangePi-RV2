@@ -6,7 +6,7 @@ and derived from the linux-orangepi repo - branch orange-pi-6.6-ky.
 Next release target features to make xv6 self-hosting:
 * Provide small C compiler (TinyCC)
 * Mini editor to write text/code 
-* Physical secondary storage to enable swapping and measure effects of different algorithms
+* Physical secondary storage to enable swapping and measure effects of different swapping algorithms
 
 **NOTE**  
 This project focuses on porting xv6-riscv to the Orange Pi RV2 and extending the 
