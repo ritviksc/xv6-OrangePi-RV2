@@ -1,6 +1,6 @@
 # xv6 for the OrangePi RV2 
 
-xv6 for the OrangePi RV2 (base kernel is fully ported)
+xv6 for the OrangePi RV2 (core kernel is fully ported)
 All of the required specifications are located in rv2specs
 and derived from the linux-orangepi repo - branch orange-pi-6.6-ky.
 
